@@ -1,0 +1,20 @@
+{
+  "name": "crow5-backend",
+  "version": "2.0.0",
+  "description": "Crow5 数字人后端 - MiniMax API 代理",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "node-fetch": "^3.3.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

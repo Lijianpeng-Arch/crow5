@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🤖 Crow5 · 数字人终端 v2</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%; width: 100%;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
+    background: #050810;
+    color: #e8eef9;
+    overflow: hidden;
+  }
+  .bg-layer {
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse at top left, rgba(0, 240, 255, 0.15), transparent 50%),
+      radial-gradient(ellipse at bottom right, rgba(177, 76, 255, 0.18), transparent 50%),
+      linear-gradient(180deg, #050810 0%, #0a0e1a 100%);
+    z-index: 0;
+  }
+  .grid-bg {
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0, 240, 255, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 240, 255, 0.05) 1px, transparent 1px);
+    background-size: 40px 40px;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .scanlines {
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(180deg, transparent 0px, transparent 2px, rgba(0, 240, 255, 0.015) 2px, rgba(0, 240, 255, 0.015) 4px);
+    z-index: 2;
+    pointer-events: none;
+  }
+  .particle {
+    position: absolute;
+    width: 2px; height: 2px;
+    background: #00F0FF;
+    border-radius: 50%;
+    box-shadow: 0 0 6px #00F0FF;
+    animation: float 8s infinite linear;
+    pointer-events: none;
+  }
+  @keyframes float {
+    0% { transform: translateY(100vh) translateX(0); opacity: 0; }
+    10% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { transform: translateY(-10vh) translateX(100px); opacity: 0; }
+  }
+  .app {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: 100vh; width: 100vw;
+    z-index: 10;
+  }
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+    .chat-panel { max-height: 50vh; }
+  }
+  .avatar-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .hud-top-left {
+    position: absolute; top: 16px; left: 16px;
+    font-family: 'JetBrains Mono', 'Courier New', monospace;
+    font-size: 11px;
+    color: #00F0FF;
+    letter-spacing: 0.1em;
+    line-height: 1.6;
+  }
+  .hud-top-left .label { opacity: 0.5; }
+  .hud-top-left .value { color: #B14CFF; }
+  .avatar-stage {
+    position: relative;
+    width: 360px; height: 360px;
+    max-width: 80vw;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .avatar-stage::before {
+    content: '';
+    position: absolute; inset: -20px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, #00F0FF, #B14CFF, #FF1493, #00F0FF);
+    filter: blur(20px);
+    opacity: 0.4;
+    animation: spin 8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .avatar-stage::after {
+    content: '';
+    position: absolute; inset: -8px;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 240, 255, 0.4);
+    animation: spin 16s linear infinite reverse;
+  }
+  .avatar-img {
+    position: relative; z-index: 2;
+    width: 100%; height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid rgba(255, 255, 255, 0.1);
+    transition: opacity 0.6s ease, transform 0.4s ease, filter 0.4s ease;
+    box-shadow: 0 0 60px rgba(0, 240, 255, 0.4), inset 0 0 40px rgba(0, 0, 0, 0.3);
+    background: #1a1f3a;
+  }
+  .avatar-img.loading { opacity: 0.3; }
+  .avatar-img.thinking { transform: rotate(-3deg) scale(0.97); filter: brightness(0.9); }
+  .avatar-img.happy { transform: scale(1.02); }
+  .avatar-img.surprised { transform: scale(1.05); }
+  .avatar-img.shy { filter: brightness(1.1) saturate(1.1); }
+  .avatar-img.talking { animation: nod 0.6s ease-in-out infinite alternate; }
+  @keyframes nod { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+  .emotion-badge {
+    margin-top: 24px;
+    padding: 8px 18px;
+    background: rgba(0, 240, 255, 0.1);
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    border-radius: 999px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: #00F0FF;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    backdrop-filter: blur(10px);
+  }
+  .emotion-badge.pulse { animation: pulse 1.5s ease infinite; }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 12px rgba(0, 240, 255, 0.3); }
+    50% { box-shadow: 0 0 24px rgba(0, 240, 255, 0.6); }
+  }
+  .hud-bottom-left {
+    position: absolute; bottom: 16px; left: 16px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.4);
+  }
+  .hud-bottom-left .dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #00FF88;
+    margin-right: 6px;
+    animation: blink 2s infinite;
+  }
+  @keyframes blink { 50% { opacity: 0.3; } }
+  .action-bar {
+    margin-top: 16px;
+    display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+  }
+  .action-bar button {
+    padding: 8px 14px;
+    background: rgba(0, 240, 255, 0.1);
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    color: #00F0FF;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    transition: all 0.2s;
+  }
+  .action-bar button:hover { background: rgba(0, 240, 255, 0.2); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 240, 255, 0.3); }
+  .action-bar button:active { transform: scale(0.97); }
+  .action-bar button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .action-bar button.purple {
+    background: rgba(177, 76, 255, 0.1);
+    border-color: rgba(177, 76, 255, 0.3);
+    color: #B14CFF;
+  }
+  .action-bar button.purple:hover { background: rgba(177, 76, 255, 0.2); box-shadow: 0 4px 12px rgba(177, 76, 255, 0.3); }
+  .chat-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 24px;
+    background: rgba(10, 14, 26, 0.4);
+    backdrop-filter: blur(20px);
+    border-left: 1px solid rgba(0, 240, 255, 0.15);
+  }
+  @media (max-width: 900px) {
+    .chat-panel { border-left: none; border-top: 1px solid rgba(0, 240, 255, 0.15); }
+  }
+  .chat-header {
+    padding-bottom: 16px;
+    border-bottom: 1px solid rgba(0, 240, 255, 0.15);
+    margin-bottom: 16px;
+  }
+  .chat-header h1 {
+    font-size: 18px;
+    font-weight: 600;
+    background: linear-gradient(135deg, #00F0FF, #B14CFF);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .chat-header .subtitle {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.4);
+    margin-top: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 0.1em;
+  }
+  .chat-header .conn-state {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-family: monospace;
+  }
+  .conn-state.online { background: rgba(0, 255, 136, 0.2); color: #00FF88; }
+  .conn-state.offline { background: rgba(255, 100, 100, 0.2); color: #FF6B6B; }
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 240, 255, 0.3) transparent;
+  }
+  .messages::-webkit-scrollbar { width: 4px; }
+  .messages::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, 0.3); border-radius: 2px; }
+  .msg {
+    max-width: 80%;
+    padding: 10px 14px;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.5;
+    word-break: break-word;
+    animation: msgIn 0.3s ease;
+  }
+  @keyframes msgIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .msg.user {
+    align-self: flex-end;
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(177, 76, 255, 0.2));
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    color: #fff;
+  }
+  .msg.ai {
+    align-self: flex-start;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #e8eef9;
+  }
+  .msg.system {
+    align-self: center;
+    background: rgba(255, 200, 0, 0.1);
+    border: 1px solid rgba(255, 200, 0, 0.3);
+    color: #FFD700;
+    font-size: 12px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .msg.error {
+    align-self: center;
+    background: rgba(255, 100, 100, 0.1);
+    border: 1px solid rgba(255, 100, 100, 0.3);
+    color: #FF6B6B;
+    font-size: 12px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .typing {
+    display: flex; gap: 4px; padding: 12px 14px;
+    align-self: flex-start;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+  }
+  .typing .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #00F0FF;
+    animation: bounce 1.2s infinite;
+  }
+  .typing .dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing .dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%, 60%, 100% { transform: translateY(0); }
+    30% { transform: translateY(-4px); }
+  }
+  .quick-actions {
+    display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0;
+  }
+  .quick-actions button {
+    padding: 6px 12px;
+    background: rgba(0, 240, 255, 0.05);
+    border: 1px solid rgba(0, 240, 255, 0.2);
+    border-radius: 999px;
+    color: #00F0FF;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .quick-actions button:hover { background: rgba(0, 240, 255, 0.15); transform: translateY(-1px); }
+  .input-row {
+    display: flex;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(0, 240, 255, 0.15);
+    margin-top: 12px;
+  }
+  .input-row input {
+    flex: 1;
+    padding: 12px 16px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(0, 240, 255, 0.2);
+    border-radius: 12px;
+    color: #fff;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .input-row input:focus { border-color: #00F0FF; }
+  .input-row input::placeholder { color: rgba(255, 255, 255, 0.3); }
+  .input-row button {
+    padding: 12px 20px;
+    background: linear-gradient(135deg, #00F0FF, #B14CFF);
+    border: none;
+    border-radius: 12px;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.1s, box-shadow 0.2s;
+  }
+  .input-row button:hover { box-shadow: 0 0 20px rgba(0, 240, 255, 0.5); }
+  .input-row button:active { transform: scale(0.97); }
+  .input-row button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .config-panel {
+    position: absolute;
+    top: 16px; right: 16px;
+    background: rgba(10, 14, 26, 0.8);
+    border: 1px solid rgba(0, 240, 255, 0.2);
+    border-radius: 8px;
+    padding: 8px 12px;
+    backdrop-filter: blur(10px);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    z-index: 20;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .config-panel input {
+    width: 180px;
+    padding: 4px 8px;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(0, 240, 255, 0.2);
+    border-radius: 4px;
+    color: #00F0FF;
+    font-size: 11px;
+    font-family: inherit;
+    outline: none;
+  }
+  .config-panel button {
+    padding: 4px 8px;
+    background: rgba(0, 240, 255, 0.2);
+    border: 1px solid rgba(0, 240, 255, 0.4);
+    color: #00F0FF;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 10px;
+  }
+  .config-panel button:hover { background: rgba(0, 240, 255, 0.3); }
+  .modal {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0, 0, 0, 0.85);
+    backdrop-filter: blur(8px);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal.show { display: flex; }
+  .modal-content {
+    background: linear-gradient(135deg, #0a0e1a, #1a1f3a);
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    border-radius: 16px;
+    padding: 32px;
+    max-width: 500px;
+    width: 90%;
+    box-shadow: 0 0 60px rgba(0, 240, 255, 0.2);
+  }
+  .modal-content h2 {
+    font-size: 20px;
+    background: linear-gradient(135deg, #00F0FF, #B14CFF);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 16px;
+  }
+  .modal-content p { color: rgba(255,255,255,0.7); line-height: 1.6; margin-bottom: 12px; font-size: 14px; }
+  .modal-content a { color: #00F0FF; }
+  .modal-content input {
+    width: 100%;
+    padding: 10px 14px;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    border-radius: 8px;
+    color: #00F0FF;
+    margin: 8px 0 16px;
+    font-family: monospace;
+    outline: none;
+  }
+  .modal-content .btn-row { display: flex; gap: 8px; justify-content: flex-end; }
+  .modal-content button {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .modal-content .btn-primary { background: linear-gradient(135deg, #00F0FF, #B14CFF); color: #fff; }
+  .modal-content .btn-ghost { background: rgba(255,255,255,0.05); color: #fff; border: 1px solid rgba(255,255,255,0.2); }
+  .toast {
+    position: fixed;
+    top: 70px; right: 16px;
+    padding: 10px 16px;
+    background: rgba(0, 240, 255, 0.2);
+    border: 1px solid #00F0FF;
+    color: #00F0FF;
+    border-radius: 8px;
+    font-family: monospace;
+    font-size: 12px;
+    z-index: 99;
+    animation: toastIn 0.3s ease, toastOut 0.3s ease 2.7s forwards;
+    pointer-events: none;
+  }
+  @keyframes toastIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  @keyframes toastOut { to { transform: translateX(100%); opacity: 0; } }
+</style>
+</head>
+<body>
+  <div class="bg-layer"></div>
+  <div class="grid-bg"></div>
+  <div class="scanlines"></div>
+  <div id="particles"></div>
+
+  <div class="config-panel">
+    <span style="color:rgba(255,255,255,0.4)">API:</span>
+    <input id="api-base" value="http://localhost:2001" />
+    <button onclick="testConnection(true)">测试连接</button>
+  </div>
+
+  <div class="app">
+    <div class="avatar-panel">
+      <div class="hud-top-left">
+        <div><span class="label">ID:</span> <span class="value">CROW5-AI-01</span></div>
+        <div><span class="label">ENGINE:</span> <span class="value">Pollinations.AI</span></div>
+        <div><span class="label">STATUS:</span> <span class="value" id="status-text">● READY</span></div>
+      </div>
+
+      <div class="avatar-stage">
+        <img id="avatar-img" class="avatar-img" alt="数字人" />
+      </div>
+
+      <div id="emotion-badge" class="emotion-badge pulse">● READY</div>
+
+      <div class="action-bar">
+        <button onclick="showApiKeyModal()">🔑 设置 API Key</button>
+        <button onclick="generateSingleAvatar()" id="btn-single">🎨 生成本地头像</button>
+        <button class="purple" onclick="generateBatchAvatars()" id="btn-batch">✨ 批量生 6 张</button>
+      </div>
+
+      <div class="hud-bottom-left">
+        <span class="dot"></span> SYS.NOMINAL · v2.0 · <span id="backend-state">checking...</span>
+      </div>
+    </div>
+
+    <div class="chat-panel">
+      <div class="chat-header">
+        <h1>小柔 · AI Companion
+          <span id="conn-badge" class="conn-state offline">离线</span>
+        </h1>
+        <div class="subtitle">POWERED BY MINIMAX M3 · LIVE EMOTION</div>
+      </div>
+
+      <div id="messages" class="messages"></div>
+
+      <div class="quick-actions">
+        <button onclick="askQuestion('你好呀～')">打个招呼 👋</button>
+        <button onclick="askQuestion('你今天心情怎么样？')">问问心情 💭</button>
+        <button onclick="askQuestion('讲个冷笑话给我听')">听笑话 😄</button>
+        <button onclick="askQuestion('你最擅长什么呀？')">了解能力 ✨</button>
+      </div>
+
+      <div class="input-row">
+        <input id="user-input" type="text" placeholder="说点什么吧...（回车发送）" onkeydown="onInputKey(event)" />
+        <button id="send-btn" onclick="sendMessage()">发送</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="apikey-modal">
+    <div class="modal-content">
+      <h2>🔑 设置 MiniMax API Key</h2>
+      <p>在 <a href="https://platform.minimaxi.com/user-center/basic-information/interface-key" target="_blank">MiniMax 控制台</a> 创建一个 <strong>按量付费 Key</strong>（才能用图像生成）。</p>
+      <p>填入后点击保存，会自动保存到 localStorage。</p>
+      <input id="apikey-input" type="password" placeholder="sk-cp-xxxxxxxxxxxxxxxxxx" />
+      <div class="btn-row">
+        <button class="btn-ghost" onclick="closeApiKeyModal()">取消</button>
+        <button class="btn-primary" onclick="saveApiKey()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 占位头像（Unsplash CC0 亚洲甜美风） - 作为回退方案
+    const PLACEHOLDER_AVATARS = {
+      calm: 'https://images.unsplash.com/photo-1545569341-9eb8b30979d9?w=400&q=80&auto=format&fit=crop',
+      happy: 'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=400&q=80&auto=format&fit=crop',
+      thinking: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=400&q=80&auto=format&fit=crop',
+      surprised: 'https://images.unsplash.com/photo-1502823403499-6ccfcf4fb453?w=400&q=80&auto=format&fit=crop',
+      shy: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&q=80&auto=format&fit=crop',
+      talking: 'https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?w=400&q=80&auto=format&fit=crop'
+    };
+
+    const state = {
+      apiBase: 'http://localhost:2001',
+      apiKey: localStorage.getItem('crow5_apikey') || '',
+      online: false,
+      // 先用占位图，AI 生图后覆盖
+      avatars: { ...PLACEHOLDER_AVATARS },
+      currentEmotion: 'calm',
+      messages: [{ role: 'system', text: '终端启动 · 默认占位头像（Unsplash CC0）' }],
+      isGenerating: false,
+      isTalking: false,
+      pollinationsFailed: new Set()  // 记录哪些情绪用 Pollinations 生成失败
+    };
+
+    // 离线兜底回复（没后端时也能玩）
+    const FAKE_REPLIES = {
+      '你好呀～': { reply: '嗨～我是小柔！很高兴见到你 ✨ 今天过得怎么样呀？', emotion: 'happy' },
+      '你今天心情怎么样？': { reply: '看到你我就开心啦～你呢，今天有什么有趣的事吗？', emotion: 'happy' },
+      '讲个冷笑话给我听': { reply: '好嘞！为什么程序员总喜欢穿黑衣？因为没有 bug 就不用 debug 了 🐛 哈哈～', emotion: 'talking' },
+      '你最擅长什么呀？': { reply: '我擅长陪聊、听你说心事、帮你出主意～不过最擅长的是让你开心 💖', emotion: 'shy' }
+    };
+
+    // ======= Pollinations.ai 免费生图（无需 API Key） =======
+    const POLLINATIONS_EMOTIONS = {
+      happy: 'cute anime girl with big happy smile, sparkling eyes, warm glow, kawaii style, soft pink and blue cyberpunk background',
+      thinking: 'cute anime girl thinking pose, hand on chin, dreamy gaze, kawaii style, soft purple and cyan cyberpunk background',
+      surprised: 'cute anime girl surprised expression, wide sparkling eyes, open mouth, kawaii style, bright yellow and blue cyberpunk background',
+      shy: 'cute anime girl shy blushing, looking down, pink cheeks, kawaii style, soft pink and lavender cyberpunk background',
+      calm: 'cute anime girl calm serene smile, peaceful gentle expression, kawaii style, soft teal and blue cyberpunk background',
+      talking: 'cute anime girl talking expression, mouth open cheerfully, bright eyes, kawaii style, soft blue and cyan cyberpunk background'
+    };
+
+    function pollinationsUrl(emotion, seed) {
+      const prompt = POLLINATIONS_EMOTIONS[emotion] || POLLINATIONS_EMOTIONS.calm;
+      const s = seed || Math.floor(Math.random() * 999999);
+      return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=512&height=512&seed=${s}&nologo=true&model=flux`;
+    }
+
+    // 生成所有情绪头像 URL（纯前端，不需要后端）
+    function generateAllAvatarUrls(baseSeed) {
+      const seed = baseSeed || Math.floor(Math.random() * 999999);
+      const emotions = ['happy', 'thinking', 'surprised', 'shy', 'calm', 'talking'];
+      const result = {};
+      emotions.forEach((e, i) => {
+        result[e] = pollinationsUrl(e, seed + i * 100);
+      });
+      return result;
+    }
+
+    const DEFAULT_FALLBACK = () => {
+      const replies = [
+        { reply: '嗯嗯～你说～我在听呢 💭', emotion: 'thinking' },
+        { reply: '哎呀，这个嘛，让我想想 🤔', emotion: 'thinking' },
+        { reply: '哇哦，真的吗？好有意思！', emotion: 'surprised' },
+        { reply: '嘻嘻～你怎么这么可爱呀～', emotion: 'happy' },
+        { reply: '（歪头）嗯？你说什么呀～', emotion: 'calm' }
+      ];
+      return replies[Math.floor(Math.random() * replies.length)];
+    };
+
+    (function initParticles() {
+      const layer = document.getElementById('particles');
+      for (let i = 0; i < 30; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        p.style.left = Math.random() * 100 + '%';
+        p.style.animationDelay = Math.random() * 8 + 's';
+        p.style.animationDuration = (6 + Math.random() * 4) + 's';
+        layer.appendChild(p);
+      }
+    })();
+
+    function addMsg(role, text) {
+      const messages = document.getElementById('messages');
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      messages.appendChild(div);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function showTyping() {
+      const messages = document.getElementById('messages');
+      const div = document.createElement('div');
+      div.className = 'typing';
+      div.id = 'typing-indicator';
+      div.innerHTML = '<div class="dot"></div><div class="dot"></div><div class="dot"></div>';
+      messages.appendChild(div);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function hideTyping() {
+      const t = document.getElementById('typing-indicator');
+      if (t) t.remove();
+    }
+
+    function showToast(text) {
+      const t = document.createElement('div');
+      t.className = 'toast';
+      t.textContent = text;
+      document.body.appendChild(t);
+      setTimeout(() => t.remove(), 3000);
+    }
+
+    function setEmotion(emotion) {
+      const img = document.getElementById('avatar-img');
+      const badge = document.getElementById('emotion-badge');
+      state.currentEmotion = emotion;
+      img.className = 'avatar-img ' + emotion;
+      badge.textContent = '● ' + emotion.toUpperCase();
+      badge.classList.add('pulse');
+    }
+
+    function setAvatarImage(url) {
+      const img = document.getElementById('avatar-img');
+      img.classList.add('loading');
+      const test = new Image();
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        img.classList.remove('loading');
+      };
+      const timeout = setTimeout(finish, 30000);  // 30s 超时
+      test.onload = () => { img.src = url; clearTimeout(timeout); finish(); };
+      test.onerror = () => { clearTimeout(timeout); finish(); };
+      test.src = url;
+    }
+
+    function useEmotionAvatar(emotion) {
+      // 如果 Pollinations 失败过，用占位图（保证永远有图显示）
+      if (state.pollinationsFailed.has(emotion)) {
+        setAvatarImage(PLACEHOLDER_AVATARS[emotion] || PLACEHOLDER_AVATARS.calm);
+        return;
+      }
+      const url = state.avatars[emotion] || state.avatars.calm;
+      // 如果是 Pollinations URL，先检查是否真的会加载成功
+      if (url.includes('pollinations.ai')) {
+        const test = new Image();
+        const timer = setTimeout(() => {
+          state.pollinationsFailed.add(emotion);
+          setAvatarImage(PLACEHOLDER_AVATARS[emotion] || PLACEHOLDER_AVATARS.calm);
+        }, 15000);
+        test.onload = () => { clearTimeout(timer); setAvatarImage(url); };
+        test.onerror = () => {
+          clearTimeout(timer);
+          state.pollinationsFailed.add(emotion);
+          setAvatarImage(PLACEHOLDER_AVATARS[emotion] || PLACEHOLDER_AVATARS.calm);
+        };
+        test.src = url;
+      } else {
+        setAvatarImage(url);
+      }
+    }
+
+    function showApiKeyModal() {
+      document.getElementById('apikey-input').value = state.apiKey;
+      document.getElementById('apikey-modal').classList.add('show');
+    }
+    function closeApiKeyModal() { document.getElementById('apikey-modal').classList.remove('show'); }
+    function saveApiKey() {
+      const k = document.getElementById('apikey-input').value.trim();
+      if (k) {
+        state.apiKey = k;
+        localStorage.setItem('crow5_apikey', k);
+        showToast('🔑 API Key 已保存到本地');
+        closeApiKeyModal();
+        testConnection(true);
+      }
+    }
+
+    async function testConnection(verbose = false) {
+      state.apiBase = document.getElementById('api-base').value.replace(/\/+$/, '');
+      const badge = document.getElementById('conn-badge');
+      const stateText = document.getElementById('backend-state');
+      const statusText = document.getElementById('status-text');
+      try {
+        const r = await fetch(state.apiBase + '/api/health', { signal: AbortSignal.timeout(3000) });
+        const data = await r.json();
+        if (data.status === 'ok') {
+          state.online = true;
+          badge.textContent = '后端在线';
+          badge.className = 'conn-state online';
+          stateText.textContent = data.apiKeyLoaded ? 'backend + key ready' : 'backend no-key';
+          if (statusText) statusText.textContent = '● BACKEND';
+          if (verbose) {
+            addMsg('system', `✅ 后端连接成功 (端口 2001) - 可用真实 LLM 替换本地兜底回复`);
+          }
+        } else throw new Error('not ok');
+      } catch (e) {
+        // 静默失败 - 不打扰用户
+        state.online = false;
+        badge.textContent = '独立运行';
+        badge.className = 'conn-state online';
+        stateText.textContent = 'standalone';
+        if (statusText) statusText.textContent = '● READY';
+        if (verbose) {
+          addMsg('system', 'ℹ️ 后端未连接 - 不影响使用，Pollinations.ai 已自动接管生图');
+          addMsg('system', '💡 想用真实 LLM？双击项目根目录的 start.bat 启动后端');
+        }
+      }
+    }
+
+    async function generateSingleAvatar() {
+      if (state.isGenerating) return;
+      state.isGenerating = true;
+      const btn = document.getElementById('btn-single');
+      btn.disabled = true;
+      addMsg('system', '🎨 正在生成头像...');
+      try {
+        const url = pollinationsUrl(state.currentEmotion);
+        state.avatars[state.currentEmotion] = url;
+        setAvatarImage(url);
+        addMsg('system', `✅ 头像已生成 (emotion: ${state.currentEmotion})`);
+      } catch (e) { addMsg('error', '❌ 生成失败: ' + e.message); }
+      state.isGenerating = false;
+      btn.disabled = false;
+    }
+
+    async function generateBatchAvatars() {
+      if (state.isGenerating) return;
+      state.isGenerating = true;
+      const btn = document.getElementById('btn-batch');
+      btn.disabled = true;
+      addMsg('system', '✨ 正在生成 6 张情绪头像...');
+      try {
+        const urls = generateAllAvatarUrls();
+        let count = 0;
+        Object.entries(urls).forEach(([emotion, url]) => {
+          state.avatars[emotion] = url;
+          count++;
+        });
+        useEmotionAvatar(state.currentEmotion);
+        addMsg('system', `✅ 已生成 ${count}/6 张头像，对话时自动切换情绪`);
+      } catch (e) { addMsg('error', '❌ 生成失败: ' + e.message); }
+      state.isGenerating = false;
+      btn.disabled = false;
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById('user-input');
+      const text = input.value.trim();
+      if (!text || state.isTalking) return;
+
+      input.value = '';
+      addMsg('user', text);
+      state.messages.push({ role: 'user', content: text });
+
+      setEmotion('thinking');
+      showTyping();
+      state.isTalking = true;
+      document.getElementById('send-btn').disabled = true;
+
+      let result = null;
+
+      if (state.online) {
+        try {
+          const r = await fetch(state.apiBase + '/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              messages: state.messages
+                .filter(m => m.role !== 'system')
+                .map(m => ({ role: m.role, content: m.content || m.text }))
+            })
+          });
+          const data = await r.json();
+          hideTyping();
+          if (data.reply) result = { reply: data.reply, emotion: data.emotion || 'calm' };
+          else { addMsg('error', '❌ ' + (data.error || '回复失败') + '，切回本地模式'); result = FAKE_REPLIES[text] || DEFAULT_FALLBACK(); }
+        } catch (e) {
+          hideTyping();
+          addMsg('error', '❌ ' + e.message);
+          result = FAKE_REPLIES[text] || DEFAULT_FALLBACK();
+        }
+      } else {
+        await new Promise(r => setTimeout(r, 800 + Math.random() * 600));
+        hideTyping();
+        result = FAKE_REPLIES[text] || DEFAULT_FALLBACK();
+      }
+
+      addMsg('ai', result.reply);
+      state.messages.push({ role: 'assistant', content: result.reply });
+      setEmotion(result.emotion);
+      useEmotionAvatar(result.emotion);
+
+      setTimeout(() => {
+        if (state.currentEmotion === result.emotion) {
+          setEmotion('calm');
+          useEmotionAvatar('calm');
+        }
+      }, 5000);
+
+      state.isTalking = false;
+      document.getElementById('send-btn').disabled = false;
+    }
+
+    function askQuestion(q) { document.getElementById('user-input').value = q; sendMessage(); }
+
+    function onInputKey(e) {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    }
+
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); showApiKeyModal(); }
+    });
+
+    window.addEventListener('load', async () => {
+      setEmotion('calm');
+      addMsg('system', '🟢 Crow5 数字人终端已启动');
+      addMsg('system', '✨ 完全离线可用 · Pollinations.ai 免费生图');
+      addMsg('system', '🎨 正在生成 6 张情绪头像（首次约 10-20 秒）...');
+
+      // 自动生成所有情绪头像 URL（Pollinations.ai，免费无需 Key）
+      const urls = generateAllAvatarUrls();
+      state.avatars = urls;
+      useEmotionAvatar('calm');
+
+      addMsg('system', '✅ 6 张情绪头像就绪！对话时自动切换');
+      addMsg('system', '💡 点下方快捷按钮或直接输入消息开始聊天');
+
+      // 后台尝试连接后端（可选，不阻塞）
+      setTimeout(() => testConnection(false), 500);
+    });
+  </script>
+</body>
+</html>

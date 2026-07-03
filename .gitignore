@@ -1,0 +1,29 @@
+# Node
+node_modules/
+npm-debug.log*
+
+# 环境变量(密钥不进 git)
+.env
+.env.local
+
+# 前端原型临时产物
+prototype/cache/
+prototype/temp/
+
+# 后端日志
+project/backend/logs/
+*.log
+
+# 系统
+.DS_Store
+Thumbs.db
+nul
+
+# Python(可能混进来)
+__pycache__/
+*.pyc
+.venv/
+
+# 但保留 doc 和 交付文件(它们是项目文档,不是临时文件)
+!doc/
+!交付文件/
